@@ -54,6 +54,8 @@ typedef struct {
 	float imu_z_sign;            /* +1 si el z de la BNO080 apunta hacia arriba */
 	float battery_critical_v;
 	uint32_t slow_period_ms;     /* batería */
+	bool estop_auto_release;     /* soltar el botón libera el paro que él puso */
+	uint32_t estop_release_ms;   /* tiempo suelto antes de liberar (rebotes) */
 } llc_cfg_t;
 
 typedef enum {
@@ -100,9 +102,14 @@ typedef struct {
 	bool arm_ok;                 /* hay transporte CAN */
 	amr_vel_wd_t wd;
 	amr_seq_t seq[LLC_CMD_COUNT];
-	bool estop;                  /* paro activo (MQTT o físico, enclavado) */
+	bool estop;                  /* paro activo (MQTT o físico) */
 	bool estop_applied;
 	bool estop_hw;               /* botón físico presionado o cable abierto, ahora */
+	bool estop_by_hw;            /* el paro lo puso el botón (se libera al soltarlo) */
+	bool estop_by_cmd;           /* el paro lo pidió cmd/estop (solo cmd lo libera) */
+	bool hw_free_valid;
+	uint32_t hw_free_ms;         /* desde cuándo está suelto el botón */
+	bool need_zero;              /* tras liberar: la base espera un cmd/vel en cero */
 	bool started;                /* primera medición válida de encoders */
 	uint32_t faults;
 	uint32_t rc_err[2];
@@ -137,11 +144,15 @@ bool llc_init(llc_t *l, const llc_cfg_t *cfg, const rc_transport_t *rc_t,
 int llc_command(llc_t *l, llc_cmd_topic_t topic, const char *json, size_t len, bool retain,
 		const amr_hdr_t *hdr, uint32_t now_ms, char *ack, size_t ack_size);
 
-/* Estado del paro físico; llamar antes de cada llc_control_step. Activo enclava
- * el e-stop (base en rueda libre, brazo sostenido en su posición). Soltar el
- * botón no lo libera: hace falta cmd/estop active:false, que se rechaza
- * mientras el botón siga presionado. */
-void llc_estop_input(llc_t *l, bool hw_active);
+/* Estado del paro físico; llamar antes de cada llc_control_step. Activo pone
+ * el e-stop (base en rueda libre, brazo sostenido donde frena). Con
+ * estop_auto_release, soltarlo estop_release_ms lo libera solo, salvo que la NUC
+ * también haya pedido paro (cmd/estop active:true): ese solo lo libera
+ * cmd/estop active:false, que se rechaza mientras el botón siga presionado.
+ * Tras cualquier liberación la base no se mueve hasta recibir un cmd/vel en
+ * cero (o que expire el comando): un Nav2 o teleop que seguía mandando
+ * velocidad no arranca el robot solo. */
+void llc_estop_input(llc_t *l, bool hw_active, uint32_t now_ms);
 
 /* Ciclo de control (20 ms). link_ok: sesión MQTT activa. */
 void llc_control_step(llc_t *l, uint32_t now_ms, bool link_ok);

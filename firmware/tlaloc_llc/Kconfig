@@ -22,10 +22,28 @@ config TLALOC_ESTOP_HW
 	help
 	  Botón de paro con contacto NC entre 3.3 V y PTB21. Abierto (presionado o
 	  cable suelto) = paro: la base queda en rueda libre y el brazo se
-	  sostiene en su posición (no se desenergiza para que no caiga). El paro
-	  queda enclavado: soltar el botón no reanuda nada, hace falta
-	  cmd/estop {"active": false} desde la NUC. Sin el botón instalado,
-	  puentear PTB21 a 3.3 V o compilar con este símbolo en n.
+	  sostiene donde frena (no se desenergiza para que no caiga). Al soltarlo
+	  se libera solo (TLALOC_ESTOP_AUTO_RELEASE) o con cmd/estop
+	  {"active": false} desde la NUC. Sin el botón instalado, puentear PTB21
+	  a 3.3 V o compilar con este símbolo en n.
+
+config TLALOC_ESTOP_AUTO_RELEASE
+	bool "Soltar el botón de paro libera el paro"
+	default y
+	depends on TLALOC_ESTOP_HW
+	help
+	  Con y, el paro que puso el botón se libera solo cuando el botón lleva
+	  TLALOC_ESTOP_RELEASE_MS suelto (filtra rebotes). Un paro pedido por la
+	  NUC (cmd/estop active:true) sigue necesitando active:false. Tras liberar,
+	  la base no se mueve hasta recibir un cmd/vel en cero: un Nav2 o teleop
+	  que seguía mandando velocidad no arranca el robot solo. Con n, el paro
+	  queda enclavado hasta cmd/estop active:false.
+
+config TLALOC_ESTOP_RELEASE_MS
+	int "Tiempo con el botón suelto antes de liberar (ms)"
+	default 300
+	range 40 5000
+	depends on TLALOC_ESTOP_AUTO_RELEASE
 
 menu "Tracción (RoboClaw)"
 

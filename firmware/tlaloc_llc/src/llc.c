@@ -26,6 +26,8 @@ void llc_default_cfg(llc_cfg_t *cfg)
 	cfg->imu_z_sign = 1.0f;
 	cfg->battery_critical_v = 19.8f; /* 6S: 3.3 V/celda */
 	cfg->slow_period_ms = 1000;
+	cfg->estop_auto_release = true;
+	cfg->estop_release_ms = 300;
 }
 
 bool llc_init(llc_t *l, const llc_cfg_t *cfg, const rc_transport_t *rc_t,
@@ -92,6 +94,16 @@ static bool parse(llc_cmd_topic_t topic, const char *json, size_t len, const cha
 	return ok;
 }
 
+/* Libera el paro. La base queda esperando un cmd/vel en cero (need_zero). */
+static void estop_release(llc_t *l)
+{
+	if (l->estop) {
+		l->need_zero = true;
+	}
+	l->estop = false;
+	l->estop_applied = false;
+}
+
 static amr_ack_result_t execute(llc_t *l, llc_cmd_topic_t topic, const any_cmd_t *c,
 				const char **msg)
 {
@@ -131,9 +143,14 @@ static amr_ack_result_t execute(llc_t *l, llc_cmd_topic_t topic, const any_cmd_t
 			*msg = "e-stop físico activo";
 			return AMR_ACK_REJECTED;
 		}
-		l->estop = c->estop.active;
-		if (!l->estop) {
-			l->estop_applied = false;
+		if (c->estop.active) {
+			l->estop = true;
+			l->estop_by_cmd = true;
+		} else {
+			/* liberación explícita: también la del botón ya suelto */
+			l->estop_by_cmd = false;
+			l->estop_by_hw = false;
+			estop_release(l);
 		}
 		return AMR_ACK_OK;
 	case LLC_CMD_ODOM_RESET:
@@ -277,11 +294,29 @@ static void step_gripper(llc_t *l, uint32_t dt_ms)
 	}
 }
 
-void llc_estop_input(llc_t *l, bool hw_active)
+void llc_estop_input(llc_t *l, bool hw_active, uint32_t now_ms)
 {
 	l->estop_hw = hw_active;
 	if (hw_active) {
-		l->estop = true; /* enclavado: solo cmd/estop lo libera */
+		l->estop = true;
+		l->estop_by_hw = true;
+		l->hw_free_valid = false;
+		return;
+	}
+	if (!l->estop_by_hw || !l->cfg.estop_auto_release) {
+		return; /* sin liberación automática: queda enclavado hasta cmd/estop */
+	}
+	if (!l->hw_free_valid) {
+		l->hw_free_valid = true;
+		l->hw_free_ms = now_ms;
+		return;
+	}
+	if ((uint32_t)(now_ms - l->hw_free_ms) >= l->cfg.estop_release_ms) {
+		l->estop_by_hw = false;
+		l->hw_free_valid = false;
+		if (!l->estop_by_cmd) {
+			estop_release(l);
+		}
 	}
 }
 
@@ -295,6 +330,14 @@ void llc_control_step(llc_t *l, uint32_t now_ms, bool link_ok)
 		dt = MAX_DT_S; /* el hilo se atrasó: no extrapolar de más */
 	}
 	amr_vel_wd_step(&l->wd, now_ms, link_ok, l->estop, &vx, &vy, &wz);
+	if (l->need_zero) {
+		/* recién liberado el paro: no seguir una velocidad que ya venía */
+		if (vx == 0.0f && vy == 0.0f && wz == 0.0f) {
+			l->need_zero = false;
+		} else {
+			vx = vy = wz = 0.0f;
+		}
+	}
 
 	if (l->drive_ok) {
 		if (l->estop) {
