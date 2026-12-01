@@ -20,6 +20,8 @@ void gim_arm_default_cfg(gim_arm_cfg_t *cfg)
 	}
 	cfg->in_pos_tol = 46; /* ~1 grado */
 	cfg->default_acc_rpm_s = 100.0f;
+	cfg->estop_dec_rpm_s = 60.0f;   /* ~6.3 rad/s^2 en el eje de salida */
+	cfg->estop_latency_s = 0.02f;   /* un ciclo de control */
 	cfg->ae_period_ms = 500;
 	cfg->offline_after = 3;
 }
@@ -133,17 +135,45 @@ bool gim_arm_command(gim_arm_t *a, gim_arm_op_t op, const int32_t pos[GIM_ARM_JO
 	}
 }
 
+/* Donde se detiene la junta si frena desde ahora con dec_rpm_s: la posición
+ * medida + lo que avanza durante la latencia + v^2 / (2 dec). Con el objetivo
+ * en la posición medida (lo anterior) el perfil frenaba con la desaceleración
+ * de la meta en curso, se pasaba y regresaba. */
+static int32_t stop_point(const gim_arm_t *a, int i, float dec_rpm_s)
+{
+	const gim_joint_t *j = &a->j[i];
+	double v_rps = (double)j->vel_rpm / 60.0;
+	double dec_rps2 = (double)dec_rpm_s / 60.0;
+	double rev = v_rps * (double)a->cfg.estop_latency_s +
+		     v_rps * fabs(v_rps) / (2.0 * dec_rps2);
+	int64_t t = (int64_t)j->pos + (int64_t)llround(rev * GIM_COUNTS_PER_REV);
+	int64_t lo = (int64_t)j->boot_pos + a->cfg.pos_min[i];
+	int64_t hi = (int64_t)j->boot_pos + a->cfg.pos_max[i];
+
+	if (t < lo) {
+		t = lo;
+	}
+	if (t > hi) {
+		t = hi;
+	}
+	return (int32_t)t;
+}
+
 void gim_arm_set_hold(gim_arm_t *a, bool hold)
 {
 	if (hold && !a->hold) {
+		float dec = a->cfg.estop_dec_rpm_s > 0.0f ? a->cfg.estop_dec_rpm_s
+							  : a->cfg.default_acc_rpm_s;
+
 		for (int i = 0; i < GIM_ARM_JOINTS; i++) {
 			gim_joint_t *j = &a->j[i];
 
 			if (a->enabled && j->pos_valid) {
-				/* Objetivo = posición medida: el perfil frena y se queda ahí. */
-				j->target = j->pos;
-				j->has_target = true;
-				j->pending |= PEND_POS;
+				/* Frenar fuerte (nunca más suave que la meta en curso) y quedarse
+				 * donde se detiene: sin pasarse ni regresar. */
+				float d = fmaxf(dec, (float)j->dec_crpm_s / 100.0f);
+
+				set_goal(a, i, stop_point(a, i, d), crpm(d), crpm(d));
 			}
 		}
 	}

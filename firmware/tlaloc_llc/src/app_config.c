@@ -20,6 +20,7 @@ void app_config(llc_cfg_t *cfg)
 		cfg->arm.pos_min[i] = -CONFIG_TLALOC_ARM_LIMIT_COUNTS;
 		cfg->arm.pos_max[i] = CONFIG_TLALOC_ARM_LIMIT_COUNTS;
 	}
+	cfg->arm.estop_dec_rpm_s = (float)CONFIG_TLALOC_ARM_ESTOP_DEC_RPM_S;
 	cfg->drive.map[0].sign = (int8_t)CONFIG_TLALOC_SIGN_WHEEL1_FL;
 	cfg->drive.map[1].sign = (int8_t)CONFIG_TLALOC_SIGN_WHEEL2_RL;
 	cfg->drive.map[2].sign = (int8_t)CONFIG_TLALOC_SIGN_WHEEL3_RR;
