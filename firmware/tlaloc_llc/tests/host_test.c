@@ -227,7 +227,7 @@ static void run(rig_t *r, double seconds, bool stream, float vx, float vy, float
 			r->next_vel_ms = r->now + 50;
 		}
 		if (r->now % 20 == 0) {
-			llc_estop_input(&r->llc, r->estop_hw);
+			llc_estop_input(&r->llc, r->estop_hw, r->now);
 			llc_control_step(&r->llc, r->now, true);
 		}
 	}
@@ -337,6 +337,11 @@ static void test_commands_and_acks(void)
 	      strstr(r.ack, "\"rejected\""));
 	CHECK(send(&r, LLC_CMD_ESTOP,
 		   "{\"v\":1,\"boot_id\":\"" BOOT "\",\"seq\":10,\"active\":false}", false) > 0);
+	/* liberado, pero la velocidad que ya venía no arranca la base: espera un cero */
+	run(&r, 0.5, true, 0.3f, 0.0f, 0.0f);
+	CHECK(!r.llc.estop && r.llc.need_zero && fabsf(r.llc.meas.vx) < 0.02f);
+	run(&r, 0.1, true, 0.0f, 0.0f, 0.0f);
+	CHECK(!r.llc.need_zero);
 	run(&r, 1.5, true, 0.3f, 0.0f, 0.0f);
 	CHECK(NEAR(r.llc.meas.vx, 0.3, 0.03));
 
@@ -350,8 +355,9 @@ static void test_commands_and_acks(void)
 	CHECK(tel(&r, LLC_TEL_ODOM, buf, sizeof(buf)) > 0 && NEAR(jnum(buf, "yaw"), 1.0, 0.02));
 }
 
-/* Paro físico: enclava, se reporta en el bit 7 y no se libera por MQTT mientras
- * el botón siga abierto; soltarlo tampoco reanuda el movimiento por sí solo. */
+/* Paro físico: se reporta en el bit 7 y no se libera por MQTT mientras el botón
+ * siga abierto. Al soltarlo (estop_release_ms) se libera solo, salvo que la NUC
+ * también haya pedido paro; tras liberar, la base espera un cmd/vel en cero. */
 static void test_estop_hw(void)
 {
 	rig_t r;
@@ -371,16 +377,51 @@ static void test_estop_hw(void)
 		   "{\"v\":1,\"boot_id\":\"" BOOT "\",\"seq\":20,\"active\":false}", false) > 0 &&
 	      strstr(r.ack, "\"rejected\""));
 
-	/* se suelta el botón: sigue en paro hasta el comando explícito */
+	/* se suelta el botón: un rebote corto no libera; 300 ms suelto, sí */
 	r.estop_hw = false;
-	run(&r, 0.5, true, 0.3f, 0.0f, 0.0f);
+	run(&r, 0.1, true, 0.3f, 0.0f, 0.0f);
 	CHECK(r.llc.estop && !(r.llc.faults & AMR_FAULT_ESTOP_HW));
-	CHECK(r.rc.dev[0].duty_mode && r.rc.dev[1].duty_mode);
-	CHECK(send(&r, LLC_CMD_ESTOP,
-		   "{\"v\":1,\"boot_id\":\"" BOOT "\",\"seq\":21,\"active\":false}", false) > 0 &&
-	      strstr(r.ack, "\"ok\""));
+	r.estop_hw = true;
+	run(&r, 0.04, true, 0.3f, 0.0f, 0.0f);
+	r.estop_hw = false;
+	run(&r, 0.2, true, 0.3f, 0.0f, 0.0f);
+	CHECK(r.llc.estop);
+	run(&r, 0.2, true, 0.3f, 0.0f, 0.0f);
+	CHECK(!r.llc.estop);
+	CHECK(tel(&r, LLC_TEL_STATUS, buf, sizeof(buf)) > 0 && !strstr(buf, "\"state\":\"estop\""));
+	/* el teleop/Nav2 seguía mandando 0.3: no arranca hasta recibir un cero */
+	run(&r, 0.5, true, 0.3f, 0.0f, 0.0f);
+	CHECK(fabsf(r.llc.meas.vx) < 0.02f);
+	run(&r, 0.1, true, 0.0f, 0.0f, 0.0f);
 	run(&r, 1.5, true, 0.3f, 0.0f, 0.0f);
-	CHECK(!r.llc.estop && NEAR(r.llc.meas.vx, 0.3, 0.03));
+	CHECK(NEAR(r.llc.meas.vx, 0.3, 0.03));
+
+	/* paro de la NUC + botón: soltar el botón no libera el de la NUC */
+	CHECK(send(&r, LLC_CMD_ESTOP,
+		   "{\"v\":1,\"boot_id\":\"" BOOT "\",\"seq\":21,\"active\":true}", false) > 0 &&
+	      strstr(r.ack, "\"ok\""));
+	r.estop_hw = true;
+	run(&r, 0.1, false, 0, 0, 0);
+	r.estop_hw = false;
+	run(&r, 1.0, false, 0, 0, 0);
+	CHECK(r.llc.estop);
+	CHECK(send(&r, LLC_CMD_ESTOP,
+		   "{\"v\":1,\"boot_id\":\"" BOOT "\",\"seq\":22,\"active\":false}", false) > 0 &&
+	      strstr(r.ack, "\"ok\""));
+	run(&r, 0.1, false, 0, 0, 0);
+	CHECK(!r.llc.estop && !r.llc.need_zero);  /* sin comandos: el cero ya llegó */
+
+	/* sin liberación automática (TLALOC_ESTOP_AUTO_RELEASE=n): queda enclavado */
+	r.llc.cfg.estop_auto_release = false;
+	r.estop_hw = true;
+	run(&r, 0.1, false, 0, 0, 0);
+	r.estop_hw = false;
+	run(&r, 1.0, false, 0, 0, 0);
+	CHECK(r.llc.estop);
+	CHECK(send(&r, LLC_CMD_ESTOP,
+		   "{\"v\":1,\"boot_id\":\"" BOOT "\",\"seq\":23,\"active\":false}", false) > 0 &&
+	      strstr(r.ack, "\"ok\""));
+	CHECK(!r.llc.estop);
 }
 
 static void arm_cmd(rig_t *r, unsigned seq, const char *body)
