@@ -255,6 +255,46 @@ static void test_hold_offline_and_faults(void)
 	CHECK(!r.arm.enabled);
 }
 
+/* E-stop en plena marcha con una meta lenta (dec 20 rpm/s, como velocity_scale
+ * bajo): antes el objetivo pasaba a la posición medida, el motor frenaba con la
+ * desaceleración de la meta, se pasaba ~60 grados y regresaba. Ahora frena con
+ * estop_dec_rpm_s y se queda donde se detiene. */
+static void test_hold_brakes_without_return(void)
+{
+	rig_t r;
+	const char *msg = NULL;
+	int32_t goal[4] = {16000, 16000, 16000, 16000};
+	float slow[4] = {20, 20, 20, 20};
+	double v, at, max_pos, d_slow;
+
+	rig_init(&r);
+	run(&r, 0.04);
+	CHECK(gim_arm_command(&r.arm, GIM_ARM_OP_ENABLE, NULL, NULL, NULL, &msg));
+	run(&r, 0.1);
+	CHECK(gim_arm_command(&r.arm, GIM_ARM_OP_GOAL, goal, slow, slow, &msg));
+	run(&r, 1.0);
+	v = r.sim.m[0].vel;
+	at = r.sim.m[0].pos;
+	CHECK(v > 3000.0);
+	gim_arm_set_hold(&r.arm, true);
+	max_pos = at;
+	for (int k = 0; k < 150; k++) {
+		run(&r, 0.02);
+		if (r.sim.m[0].pos > max_pos) {
+			max_pos = r.sim.m[0].pos;
+		}
+	}
+	d_slow = v * v / (2.0 * gim_counts_per_s(20.0));
+	CHECK(max_pos - at < 0.5 * d_slow);           /* frenó con 60 rpm/s, no con 20 */
+	CHECK(max_pos - r.sim.m[0].pos < 46.0);       /* no regresó (< ~1 grado) */
+	CHECK(gim_arm_in_pos(&r.arm, 0));
+	printf("  e-stop a %.0f counts/s: frenó en %.0f counts (con dec de la meta: %.0f), "
+	       "regresó %.0f\n", v, max_pos - at, d_slow, max_pos - r.sim.m[0].pos);
+	CHECK(!gim_arm_command(&r.arm, GIM_ARM_OP_GOAL, goal, slow, slow, &msg));
+	gim_arm_set_hold(&r.arm, false);
+	CHECK(gim_arm_command(&r.arm, GIM_ARM_OP_GOAL, goal, slow, slow, &msg));
+}
+
 int main(void)
 {
 	test_frames();
@@ -262,6 +302,7 @@ int main(void)
 	test_arm_goal_and_limits();
 	test_multiturn_position();
 	test_hold_offline_and_faults();
+	test_hold_brakes_without_return();
 	printf("gim6010: %s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
 	return failures ? 1 : 0;
 }

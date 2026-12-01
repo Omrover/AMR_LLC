@@ -65,6 +65,17 @@ config TLALOC_RC_SERIAL_TIMEOUT_DS
 	  MCU deja de enviar tramas, las RoboClaw detienen los motores en este
 	  tiempo. 0 = no tocar el valor guardado en la RoboClaw.
 
+config TLALOC_ARM_ESTOP_DEC_RPM_S
+	int "Desaceleración del brazo en el e-stop (rpm/s del eje de salida)"
+	default 60
+	range 5 300
+	help
+	  Al activarse el paro cada junta frena con esta desaceleración y su objetivo
+	  pasa a ser el punto donde se detiene (posición + v^2/2a), así no se pasa ni
+	  regresa a donde estaba al llegar el paro. 60 rpm/s ~ 6.3 rad/s^2, unas 4
+	  veces la aceleración máxima de las metas de la NUC (1.5 rad/s^2). Más alto
+	  frena en menos distancia pero con más golpe en los reductores.
+
 config TLALOC_ARM_LIMIT_COUNTS
 	int "Límite de seguridad del brazo en el MCU (counts, simétrico)"
 	default 16384

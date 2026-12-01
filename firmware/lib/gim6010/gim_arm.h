@@ -6,8 +6,10 @@
  *  - gim_arm_command() valida y deja trabajo pendiente; no toca el bus.
  *  - gim_arm_step() (cada ciclo) envía lo pendiente y lee 0xA4 de cada junta;
  *    0xAE (fallas) cada ae_period_ms.
- *  - E-stop: gim_arm_hold() fija el objetivo en la posición medida. No se usa
- *    0xCF (salida libre) porque el brazo caería por gravedad.
+ *  - E-stop: gim_arm_set_hold() frena cada junta con estop_dec_rpm_s y fija el
+ *    objetivo donde se va a detener (posición + distancia de frenado), así no se
+ *    pasa ni regresa. No se usa 0xCF (salida libre) porque el brazo caería por
+ *    gravedad.
  */
 #ifndef GIM_ARM_H
 #define GIM_ARM_H
@@ -37,6 +39,8 @@ typedef struct {
 	int32_t pos_max[GIM_ARM_JOINTS];
 	int32_t in_pos_tol;                /* counts */
 	float default_acc_rpm_s;           /* HOME y ENABLE */
+	float estop_dec_rpm_s;             /* frenado del e-stop (0 = default_acc_rpm_s) */
+	float estop_latency_s;             /* lectura -> comando: lo que avanza antes de frenar */
 	uint32_t ae_period_ms;
 	uint8_t offline_after;             /* fallas seguidas para marcar la junta */
 } gim_arm_cfg_t;
