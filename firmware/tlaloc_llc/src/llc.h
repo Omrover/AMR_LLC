@@ -56,6 +56,7 @@ typedef struct {
 	uint32_t slow_period_ms;     /* batería */
 	bool estop_auto_release;     /* soltar el botón libera el paro que él puso */
 	uint32_t estop_release_ms;   /* tiempo suelto antes de liberar (rebotes) */
+	uint32_t estop_trip_ms;      /* tiempo activo antes de parar (filtra ruido); 0 = ya */
 } llc_cfg_t;
 
 typedef enum {
@@ -109,6 +110,9 @@ typedef struct {
 	bool estop_by_cmd;           /* el paro lo pidió cmd/estop (solo cmd lo libera) */
 	bool hw_free_valid;
 	uint32_t hw_free_ms;         /* desde cuándo está suelto el botón */
+	bool hw_act_valid;
+	uint32_t hw_act_ms;          /* desde cuándo se lee activo (filtro de ruido) */
+	uint32_t estop_glitches;     /* lecturas activas más cortas que estop_trip_ms */
 	bool need_zero;              /* tras liberar: la base espera un cmd/vel en cero */
 	bool started;                /* primera medición válida de encoders */
 	uint32_t faults;
