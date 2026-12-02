@@ -358,6 +358,41 @@ static void test_commands_and_acks(void)
 /* Paro físico: se reporta en el bit 7 y no se libera por MQTT mientras el botón
  * siga abierto. Al soltarlo (estop_release_ms) se libera solo, salvo que la NUC
  * también haya pedido paro; tras liberar, la base espera un cmd/vel en cero. */
+/* Un pico de ruido de una lectura (o dos dentro de estop_trip_ms) no para el
+ * robot; el botón de verdad, sí. */
+static void test_estop_glitch(void)
+{
+	rig_t r;
+
+	rig_init(&r);
+	CHECK(r.llc.cfg.estop_trip_ms == 15U);
+	run(&r, 0.6, false, 0, 0, 0);
+	run(&r, 1.0, true, 0.3f, 0.0f, 0.0f);
+	CHECK(NEAR(r.llc.meas.vx, 0.3, 0.03));
+
+	/* activo una sola lectura (el ciclo de control es de 20 ms) */
+	r.estop_hw = true;
+	run(&r, 0.02, true, 0.3f, 0.0f, 0.0f);
+	r.estop_hw = false;
+	run(&r, 0.2, true, 0.3f, 0.0f, 0.0f);
+	CHECK(!r.llc.estop && r.llc.estop_glitches == 1U);
+	CHECK(NEAR(r.llc.meas.vx, 0.3, 0.03));
+
+	/* dos lecturas seguidas: es el botón */
+	r.estop_hw = true;
+	run(&r, 0.04, true, 0.3f, 0.0f, 0.0f);
+	CHECK(r.llc.estop && r.llc.estop_by_hw);
+	r.estop_hw = false;
+	run(&r, 0.4, true, 0.0f, 0.0f, 0.0f);
+	CHECK(!r.llc.estop && r.llc.estop_glitches == 1U);
+
+	/* con estop_trip_ms = 0, la primera lectura activa para */
+	r.llc.cfg.estop_trip_ms = 0;
+	r.estop_hw = true;
+	run(&r, 0.02, false, 0, 0, 0);
+	CHECK(r.llc.estop);
+}
+
 static void test_estop_hw(void)
 {
 	rig_t r;
@@ -714,6 +749,7 @@ int main(void)
 	test_boot_and_drive();
 	test_watchdog_and_invalid();
 	test_commands_and_acks();
+	test_estop_glitch();
 	test_estop_hw();
 	test_roboclaw_fault();
 	test_arm();

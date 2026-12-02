@@ -21,6 +21,9 @@ void app_config(llc_cfg_t *cfg)
 		cfg->arm.pos_max[i] = CONFIG_TLALOC_ARM_LIMIT_COUNTS;
 	}
 	cfg->arm.estop_dec_rpm_s = (float)CONFIG_TLALOC_ARM_ESTOP_DEC_RPM_S;
+#ifdef CONFIG_TLALOC_ESTOP_HW
+	cfg->estop_trip_ms = CONFIG_TLALOC_ESTOP_TRIP_MS;
+#endif
 #ifdef CONFIG_TLALOC_ESTOP_AUTO_RELEASE
 	cfg->estop_auto_release = true;
 	cfg->estop_release_ms = CONFIG_TLALOC_ESTOP_RELEASE_MS;

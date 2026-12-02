@@ -27,6 +27,18 @@ config TLALOC_ESTOP_HW
 	  {"active": false} desde la NUC. Sin el botón instalado, puentear PTB21
 	  a 3.3 V o compilar con este símbolo en n.
 
+config TLALOC_ESTOP_TRIP_MS
+	int "Tiempo con el botón activo antes de parar (ms)"
+	default 15
+	range 0 200
+	depends on TLALOC_ESTOP_HW
+	help
+	  La entrada se lee cada 20 ms; el paro se aplica cuando lleva este tiempo
+	  activa (15 = dos lecturas seguidas, hasta ~40 ms de retardo). Filtra los
+	  picos de ruido que meten los motores y el gripper al arrancar, que
+	  disparaban paros falsos de menos de un ciclo. 0 = la primera lectura activa.
+	  Un botón de paro real se queda enclavado: no se pierde.
+
 config TLALOC_ESTOP_AUTO_RELEASE
 	bool "Soltar el botón de paro libera el paro"
 	default y

@@ -47,11 +47,14 @@ static void control_thread(void *a, void *b, void *c)
 	int64_t next = k_uptime_get();
 	bool zero_logged = false;
 	uint32_t faults_logged = 0;
+	uint32_t glitches_logged = 0;
+	uint32_t glitch_log_ms = 0;
 
 	while (true) {
 		uint32_t t0 = k_cycle_get_32();
 		uint32_t now = k_uptime_get_32();
 		uint32_t faults;
+		uint32_t glitches;
 		float zero_mv = -1.0f;
 
 		k_mutex_lock(&core_lock, K_FOREVER);
@@ -60,6 +63,7 @@ static void control_thread(void *a, void *b, void *c)
 		llc.cpu = (float)k_cyc_to_us_floor32(k_cycle_get_32() - t0) /
 			  (CONTROL_PERIOD_MS * 1000.0f);
 		faults = llc.faults;
+		glitches = llc.estop_glitches;
 		if (!zero_logged && llc.grip.zero_ready) {
 			zero_mv = llc.grip.zero_mv;
 		}
@@ -76,6 +80,12 @@ static void control_thread(void *a, void *b, void *c)
 				"5 gripper, 6 batería, 7 e-stop físico)",
 				faults);
 			faults_logged = faults;
+		}
+		if (glitches != glitches_logged && (uint32_t)(now - glitch_log_ms) >= 1000U) {
+			LOG_WRN("e-stop: %u lecturas activas sueltas ignoradas (ruido en PTB21)",
+				glitches);
+			glitches_logged = glitches;
+			glitch_log_ms = now;
 		}
 
 		next += CONTROL_PERIOD_MS;

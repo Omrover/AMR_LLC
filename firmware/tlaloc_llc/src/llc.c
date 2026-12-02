@@ -28,6 +28,7 @@ void llc_default_cfg(llc_cfg_t *cfg)
 	cfg->slow_period_ms = 1000;
 	cfg->estop_auto_release = true;
 	cfg->estop_release_ms = 300;
+	cfg->estop_trip_ms = 15;      /* 2 lecturas seguidas con el ciclo de 20 ms */
 }
 
 bool llc_init(llc_t *l, const llc_cfg_t *cfg, const rc_transport_t *rc_t,
@@ -298,11 +299,24 @@ void llc_estop_input(llc_t *l, bool hw_active, uint32_t now_ms)
 {
 	l->estop_hw = hw_active;
 	if (hw_active) {
-		l->estop = true;
-		l->estop_by_hw = true;
-		l->hw_free_valid = false;
+		if (!l->hw_act_valid) {
+			l->hw_act_valid = true;
+			l->hw_act_ms = now_ms;
+		}
+		/* Un pico de ruido (motores, gripper) no es el botón: tiene que seguir
+		 * activo estop_trip_ms. Con el paro ya puesto por el botón, cada lectura
+		 * activa reinicia la cuenta para liberarlo. */
+		if (l->estop_by_hw || (uint32_t)(now_ms - l->hw_act_ms) >= l->cfg.estop_trip_ms) {
+			l->estop = true;
+			l->estop_by_hw = true;
+			l->hw_free_valid = false;
+		}
 		return;
 	}
+	if (l->hw_act_valid && !l->estop_by_hw) {
+		l->estop_glitches++;
+	}
+	l->hw_act_valid = false;
 	if (!l->estop_by_hw || !l->cfg.estop_auto_release) {
 		return; /* sin liberación automática: queda enclavado hasta cmd/estop */
 	}
