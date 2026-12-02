@@ -244,8 +244,12 @@ static void slow_step(llc_t *l, uint32_t now_ms)
 		return;
 	}
 	l->slow_ms = now_ms;
-	/* Ambas RoboClaw comparten la batería: se lee de la primera que responda. */
+	/* Ambas RoboClaw comparten la batería: se lee de la primera que responda
+	 * (sin perder tiempo en una marcada en falla, si la otra está bien). */
 	for (int r = 0; r < 2; r++) {
+		if (!amr_drive_rc_ok(&l->drive, r) && amr_drive_rc_ok(&l->drive, 1 - r)) {
+			continue;
+		}
 		if (rc_read_main_battery(&l->rc, l->cfg.drive.rc_addr[r], &v) == RC_OK) {
 			l->batt_v = v;
 			l->batt_valid = true;

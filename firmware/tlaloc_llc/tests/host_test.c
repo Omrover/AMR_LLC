@@ -549,7 +549,7 @@ static void test_roboclaw_fault(void)
 	CHECK(r.llc.rc_err[1] > 0 && r.llc.rc_err[0] == 0);
 	CHECK(tel(&r, LLC_TEL_WHEELS, buf, sizeof(buf)) > 0 && strstr(buf, "\"rc_err\":[0,"));
 	r.rc.dev[1].present = true;
-	run(&r, 0.2, true, 0.1f, 0.0f, 0.0f);
+	run(&r, 0.6, true, 0.1f, 0.0f, 0.0f);   /* en falla se sondea cada 0.5 s */
 	CHECK((r.llc.faults & AMR_FAULT_ROBOCLAW_129) == 0);
 }
 

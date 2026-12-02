@@ -130,9 +130,53 @@ static void test_faults(void)
 	CHECK(!m.valid);
 	CHECK(r.drive.faults == AMR_DRIVE_FAULT_RC1);
 	r.sim.dev[1].present = true;
-	run(&r, 0.2f, 0.0f, 0.0f, 0.04, &m); /* 1er ciclo re-inicializa, 2do mide */
+	/* en falla se le pregunta cada fault_probe_every ciclos (0.5 s); el ciclo
+	 * siguiente al que contesta re-inicializa y el otro ya mide */
+	run(&r, 0.2f, 0.0f, 0.0f, 0.6, &m);
 	CHECK(m.valid && r.drive.faults == 0);
 	CHECK(NEAR(m.vx, 0.2, 0.02));
+}
+
+/* Transporte que cuenta las tramas a la dirección 129. */
+static rc_transport_t inner_t;
+static int frames_129;
+
+static int count_write(void *ctx, const uint8_t *buf, size_t n)
+{
+	if (n > 0 && buf[0] == 129) {
+		frames_129++;
+	}
+	return inner_t.write(ctx, buf, n);
+}
+
+/* Una RoboClaw muerta no puede costar timeouts en cada ciclo (el watchdog del
+ * FS26 reiniciaba el MCU): se le pregunta una vez cada fault_probe_every. */
+static void test_dead_controller_is_polled_slowly(void)
+{
+	rig_t r;
+	amr_drive_meas_t m;
+	rc_transport_t t;
+
+	rc_sim_init(&r.sim, 128, 129);
+	inner_t = rc_sim_transport(&r.sim);
+	t = inner_t;
+	t.write = count_write;
+	rc_init(&r.rc, &t, 10, 0);
+	amr_drive_default_cfg(&r.cfg);
+	amr_drive_init(&r.drive, &r.cfg, &r.rc);
+	run(&r, 0.2f, 0.0f, 0.0f, 0.5, &m);
+	r.sim.dev[1].present = false;
+	run(&r, 0.2f, 0.0f, 0.0f, 0.2, &m);       /* se marca en falla */
+	CHECK(r.drive.faults == AMR_DRIVE_FAULT_RC1);
+	frames_129 = 0;
+	run(&r, 0.2f, 0.0f, 0.0f, 1.0, &m);       /* 50 ciclos */
+	CHECK(frames_129 > 0 && frames_129 <= 8); /* 2 sondeos (~3 tramas c/u), no 150 */
+	frames_129 = 0;
+	for (int i = 0; i < 50; i++) {
+		amr_drive_stop(&r.drive);              /* en paro tampoco */
+	}
+	CHECK(frames_129 > 0 && frames_129 <= 4);
+	CHECK(amr_drive_rc_ok(&r.drive, 0) && !amr_drive_rc_ok(&r.drive, 1));
 }
 
 static void test_encoder_wrap(void)
@@ -188,7 +232,7 @@ static void test_serial_timeout(void)
 	run(&r, 0.3f, 0.0f, 0.0f, 0.1, &m);
 	r.sim.dev[1].present = true;
 	r.sim.dev[1].serial_timeout_ds = 30;
-	run(&r, 0.3f, 0.0f, 0.0f, 0.1, &m);
+	run(&r, 0.3f, 0.0f, 0.0f, 0.6, &m);   /* en falla se sondea cada 0.5 s */
 	CHECK(r.sim.dev[1].serial_timeout_ds == 5);
 	CHECK(r.drive.faults == 0);
 }
@@ -212,6 +256,7 @@ int main(void)
 	test_sign_mapping();
 	test_rotation();
 	test_faults();
+	test_dead_controller_is_polled_slowly();
 	test_encoder_wrap();
 	test_stop();
 	test_serial_timeout();

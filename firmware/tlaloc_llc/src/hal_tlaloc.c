@@ -378,7 +378,8 @@ static uint32_t wdt_last_ms;
 int hal_wdt_start(void)
 {
 	/* Ventana de 128 ms con la parte cerrada mínima (~40 ms): se alimenta cada
-	 * ~80 ms, siempre dentro de la parte abierta. Un MCU colgado -> RSTB. */
+	 * ~60 ms (pasados 50 ms), siempre dentro de la parte abierta, y un ciclo de
+	 * control lento (hasta ~75 ms) no alcanza a dispararlo. Un MCU colgado -> RSTB. */
 	struct wdt_timeout_cfg cfg = {
 		.window = {.min = 0, .max = 128},
 		.flags = WDT_FLAG_RESET_SOC,
@@ -401,7 +402,7 @@ int hal_wdt_start(void)
 
 void hal_wdt_kick(uint32_t now_ms)
 {
-	if (wdt_channel >= 0 && (uint32_t)(now_ms - wdt_last_ms) >= 75U) {
+	if (wdt_channel >= 0 && (uint32_t)(now_ms - wdt_last_ms) >= 50U) {
 		if (wdt_feed(wdt, wdt_channel) == 0) {
 			wdt_last_ms = now_ms;
 		}

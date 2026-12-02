@@ -46,6 +46,7 @@ typedef struct {
 	uint8_t rc_addr[2];          /* 128, 129 */
 	amr_wheel_map_t map[AMR_OMNI_WHEELS];
 	uint8_t fault_after;         /* fallas consecutivas para marcar la RoboClaw */
+	uint8_t fault_probe_every;   /* ciclos entre intentos a una RoboClaw en falla (0-1 = todos) */
 	uint8_t rc_serial_timeout_ds; /* timeout Packet Serial a programar (0 = no tocar) */
 } amr_drive_cfg_t;
 
@@ -67,12 +68,15 @@ typedef struct {
 	bool enc_valid;
 	double wheel_pos[AMR_OMNI_WHEELS];
 	uint8_t fail_count[2];
+	uint8_t probe[2];                    /* ciclos saltados de una RoboClaw en falla */
 	bool timeout_set[2];                 /* rc_serial_timeout_ds aceptado */
 	uint32_t faults;
 	uint32_t last_status[2];
 } amr_drive_t;
 
 void amr_drive_default_cfg(amr_drive_cfg_t *cfg);
+/* false si la RoboClaw r (0 = rc_addr[0]) está marcada en falla. */
+bool amr_drive_rc_ok(const amr_drive_t *d, int r);
 bool amr_drive_init(amr_drive_t *d, const amr_drive_cfg_t *cfg, roboclaw_t *rc);
 /* Un ciclo de control con la consigna objetivo (ya validada por el watchdog). */
 void amr_drive_step(amr_drive_t *d, float vx, float vy, float wz, float dt,
