@@ -34,6 +34,10 @@ void amr_drive_default_cfg(amr_drive_cfg_t *cfg)
 	cfg->map[2] = (amr_wheel_map_t){1, 1, 1};
 	cfg->map[3] = (amr_wheel_map_t){0, 1, 1};
 	cfg->fault_after = 3;
+	/* Una RoboClaw que no contesta cuesta ~40 ms por ciclo en timeouts de UART:
+	 * alargaba el ciclo de control y el watchdog del FS26 (128 ms) reiniciaba el
+	 * MCU. En falla se le pregunta cada 25 ciclos (0.5 s a 50 Hz). */
+	cfg->fault_probe_every = 25;
 	/* Las RoboClaw vienen con 3 s; a 50 Hz de comandos, 0.5 s basta y detiene
 	 * las ruedas pronto si el MCU se cuelga (el FS26 lo reinicia aparte). */
 	cfg->rc_serial_timeout_ds = 5;
@@ -108,6 +112,28 @@ static void mark(amr_drive_t *d, int rc_index, bool ok)
 	}
 }
 
+/* ¿Toca hablar con la RoboClaw r en este ciclo? Siempre, salvo que esté en
+ * falla: entonces una vez cada fault_probe_every ciclos. */
+static bool rc_due(amr_drive_t *d, int r)
+{
+	uint32_t bit = r == 0 ? AMR_DRIVE_FAULT_RC0 : AMR_DRIVE_FAULT_RC1;
+
+	if (!(d->faults & bit) || d->cfg.fault_probe_every <= 1U) {
+		d->probe[r] = 0;
+		return true;
+	}
+	if (++d->probe[r] >= d->cfg.fault_probe_every) {
+		d->probe[r] = 0;
+		return true;
+	}
+	return false;
+}
+
+bool amr_drive_rc_ok(const amr_drive_t *d, int r)
+{
+	return !(d->faults & (r == 0 ? AMR_DRIVE_FAULT_RC0 : AMR_DRIVE_FAULT_RC1));
+}
+
 void amr_drive_step(amr_drive_t *d, float vx, float vy, float wz, float dt,
 		    amr_drive_meas_t *meas)
 {
@@ -146,6 +172,10 @@ void amr_drive_step(amr_drive_t *d, float vx, float vy, float wz, float dt,
 	meas->cmd_wz = d->wz;
 
 	for (int r = 0; r < 2; r++) {
+		if (!rc_due(d, r)) {
+			enc_ok[r] = false;
+			continue;
+		}
 		/* Se programa (y re-programa tras un hueco: la RoboClaw pudo
 		 * reiniciarse y volver a su valor de EEPROM) antes de mover. */
 		if (d->cfg.rc_serial_timeout_ds > 0U && !d->timeout_set[r]) {
@@ -190,6 +220,8 @@ void amr_drive_stop(amr_drive_t *d)
 	 * lectura solo re-sincroniza (sin un pico de velocidad por el hueco). */
 	d->enc_valid = false;
 	for (int r = 0; r < 2; r++) {
-		mark(d, r, rc_duty_m1m2(d->rc, d->cfg.rc_addr[r], 0, 0) == RC_OK);
+		if (rc_due(d, r)) {
+			mark(d, r, rc_duty_m1m2(d->rc, d->cfg.rc_addr[r], 0, 0) == RC_OK);
+		}
 	}
 }
