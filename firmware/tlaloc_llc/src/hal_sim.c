@@ -199,6 +199,19 @@ void hal_imu_wait(int32_t timeout_ms)
 	(void)k_sem_take(&imu_sem, K_MSEC(timeout_ms));
 }
 
+int hal_imu_scan(char *out, size_t out_size)
+{
+	if (out_size > 0U) {
+		out[0] = '\0';
+	}
+	return 0;
+}
+
+uint8_t hal_imu_addr(void)
+{
+	return CONFIG_TLALOC_BNO080_ADDR;
+}
+
 /* --------------------------------------------------------- servo y ACS712 */
 
 static bool grip_blocked(float d)
