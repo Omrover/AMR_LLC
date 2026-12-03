@@ -212,6 +212,11 @@ uint8_t hal_imu_addr(void)
 	return CONFIG_TLALOC_BNO080_ADDR;
 }
 
+int hal_imu_hw_reset(void)
+{
+	return -ENOTSUP;
+}
+
 /* --------------------------------------------------------- servo y ACS712 */
 
 static bool grip_blocked(float d)
