@@ -117,7 +117,23 @@ static void imu_thread(void *a, void *b, void *c)
 			k_mutex_unlock(&core_lock);
 		} else if (upd < 0) {
 			if ((errors++ % 200U) == 0U) {
-				LOG_WRN("BNO080 sin respuesta en 0x%02x", CONFIG_TLALOC_BNO080_ADDR);
+				char list[96];
+				uint8_t before = hal_imu_addr();
+				int n = hal_imu_scan(list, sizeof(list));
+
+				LOG_WRN("BNO080 sin respuesta en 0x%02x", before);
+				if (n < 0) {
+					LOG_WRN("bus I2C de la BNO080 no disponible (%d)", n);
+				} else if (n == 0) {
+					LOG_WRN("bus I2C: NINGUNA dirección responde (revisar SDA/SCL, "
+						"pull-ups a 3.3 V, alimentación y GND de la BNO080)");
+				} else {
+					LOG_WRN("bus I2C: responden %s", list);
+					if (hal_imu_addr() != before) {
+						LOG_WRN("BNO080 encontrada en 0x%02x (SA0 cambió): la uso",
+							hal_imu_addr());
+					}
+				}
 			}
 			k_msleep(5); /* INT pegado o bus caído: no girar en vacío */
 		}

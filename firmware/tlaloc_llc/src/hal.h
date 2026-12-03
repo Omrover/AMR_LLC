@@ -35,6 +35,12 @@ gim_transport_t hal_can_transport(void);
 llc_io_t hal_io(void);
 /* Bloquea hasta la interrupción de la BNO080 o hasta timeout_ms. */
 void hal_imu_wait(int32_t timeout_ms);
+/* Diagnóstico del bus de la BNO080 cuando no contesta: escribe en `out` las direcciones
+ * de 7 bits que responden (p. ej. "0x4b 0x28") y, si la BNO no está en la dirección
+ * actual pero sí en la otra (0x4A <-> 0x4B, según SA0), la cambia. Devuelve cuántas
+ * direcciones respondieron (<0 si el bus no está). hal_imu_addr(): la dirección en uso. */
+int hal_imu_scan(char *out, size_t out_size);
+uint8_t hal_imu_addr(void);
 /* Arranca el watchdog externo (FS26). 0 si quedó activo, <0 si no hay. */
 int hal_wdt_start(void);
 /* Llamar desde el lazo de control cada ~20 ms; el HAL respeta la ventana. */

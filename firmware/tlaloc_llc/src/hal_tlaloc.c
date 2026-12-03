@@ -21,6 +21,7 @@
 #include <zephyr/drivers/uart.h>
 #include <zephyr/drivers/watchdog.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/printk.h>
 #include <zephyr/logging/log.h>
 
 #include "hal.h"
@@ -222,16 +223,59 @@ static void imu_int_handler(const struct device *port, struct gpio_callback *cb,
 }
 #endif
 
+/* Dirección en uso: la de Kconfig, o la otra (0x4A <-> 0x4B) si hal_imu_scan solo
+ * encuentra esa (SA0 en alto por un pull-up mal puesto, p. ej.). */
+static volatile uint8_t imu_addr = CONFIG_TLALOC_BNO080_ADDR;
+
 static int imu_write(void *ctx, const uint8_t *buf, size_t n)
 {
 	ARG_UNUSED(ctx);
-	return i2c_write(imu_bus, buf, (uint32_t)n, CONFIG_TLALOC_BNO080_ADDR);
+	return i2c_write(imu_bus, buf, (uint32_t)n, imu_addr);
 }
 
 static int imu_read(void *ctx, uint8_t *buf, size_t n)
 {
 	ARG_UNUSED(ctx);
-	return i2c_read(imu_bus, buf, (uint32_t)n, CONFIG_TLALOC_BNO080_ADDR);
+	return i2c_read(imu_bus, buf, (uint32_t)n, imu_addr);
+}
+
+uint8_t hal_imu_addr(void)
+{
+	return imu_addr;
+}
+
+int hal_imu_scan(char *out, size_t out_size)
+{
+	size_t len = 0;
+	int found = 0;
+	bool cur = false, other = false;
+	uint8_t alt = (imu_addr == 0x4A) ? 0x4B : 0x4A;
+
+	if (out_size > 0U) {
+		out[0] = '\0';
+	}
+	if (!device_is_ready(imu_bus)) {
+		return -ENODEV;
+	}
+	for (uint8_t a = 0x08; a <= 0x77; a++) {
+		uint8_t b;
+
+		/* leer 1 byte: la BNO080 contesta con su encabezado SHTP; otros chips, lo que
+		 * tengan. Solo importa si hay ACK de la dirección. */
+		if (i2c_read(imu_bus, &b, 1, a) != 0) {
+			continue;
+		}
+		found++;
+		cur = cur || (a == imu_addr);
+		other = other || (a == alt);
+		if (len + 6U < out_size) {
+			len += (size_t)snprintk(&out[len], out_size - len, "0x%02x ", a);
+		}
+	}
+	if (!cur && other) {
+		imu_addr = alt;
+	}
+	return found;
 }
 
 bno_transport_t hal_imu_transport(void)
