@@ -413,9 +413,16 @@ class LlcBridge(Node):
         self.battery_pub.publish(msg)
         level = battery_level(volt, self.battery_low, self.battery_critical)
         if level != self.battery_state:
-            logger = self.get_logger()
-            log = {'critical': logger.error, 'low': logger.warning}.get(level, logger.info)
-            log(f'batería {level}: {volt:.2f} V')
+            # Una línea por severidad: rclpy no deja cambiar la severidad de una misma
+            # llamada (ValueError "Logger severity cannot be changed between calls"); al
+            # volver la potencia (crítica -> ok) eso tumbaba el bridge (3 dic).
+            text = f'batería {level}: {volt:.2f} V'
+            if level == 'critical':
+                self.get_logger().error(text)
+            elif level == 'low':
+                self.get_logger().warning(text)
+            else:
+                self.get_logger().info(text)
             self.battery_state = level
 
     def on_status(self, d, stamp):
