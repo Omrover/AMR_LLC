@@ -244,6 +244,27 @@ uint8_t hal_imu_addr(void)
 	return imu_addr;
 }
 
+#if DT_NODE_HAS_PROP(USER_NODE, imu_rst_gpios)
+static const struct gpio_dt_spec imu_rst = GPIO_DT_SPEC_GET(USER_NODE, imu_rst_gpios);
+static bool imu_rst_ok;
+#endif
+
+int hal_imu_hw_reset(void)
+{
+#if DT_NODE_HAS_PROP(USER_NODE, imu_rst_gpios)
+	if (!imu_rst_ok) {
+		return -ENODEV;
+	}
+	(void)gpio_pin_set_dt(&imu_rst, 1);     /* activo = NRST en bajo */
+	k_msleep(10);
+	(void)gpio_pin_set_dt(&imu_rst, 0);
+	imu_addr = CONFIG_TLALOC_BNO080_ADDR;  /* SA0 se vuelve a leer al arrancar */
+	return 0;
+#else
+	return -ENOTSUP;
+#endif
+}
+
 int hal_imu_scan(char *out, size_t out_size)
 {
 	size_t len = 0;
@@ -590,6 +611,13 @@ int hal_init(void)
 		LOG_ERR("I2C de la BNO080 no listo");
 		return -ENODEV;
 	}
+#if DT_NODE_HAS_PROP(USER_NODE, imu_rst_gpios)
+	imu_rst_ok = gpio_is_ready_dt(&imu_rst) &&
+		     gpio_pin_configure_dt(&imu_rst, GPIO_OUTPUT_INACTIVE) == 0;
+	if (!imu_rst_ok) {
+		LOG_WRN("NRST de la BNO080 declarado pero no configurable");
+	}
+#endif
 #if DT_NODE_HAS_PROP(USER_NODE, imu_int_gpios)
 	if (gpio_is_ready_dt(&imu_int) && gpio_pin_configure_dt(&imu_int, GPIO_INPUT) == 0 &&
 	    gpio_pin_interrupt_configure_dt(&imu_int, GPIO_INT_EDGE_TO_ACTIVE) == 0) {

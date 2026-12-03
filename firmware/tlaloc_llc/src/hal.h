@@ -41,6 +41,9 @@ void hal_imu_wait(int32_t timeout_ms);
  * direcciones respondieron (<0 si el bus no está). hal_imu_addr(): la dirección en uso. */
 int hal_imu_scan(char *out, size_t out_size);
 uint8_t hal_imu_addr(void);
+/* Pulso de 10 ms en el NRST de la BNO080 (imu-rst-gpios del overlay). 0 si lo dio,
+ * -ENOTSUP si el pin no está cableado/declarado. */
+int hal_imu_hw_reset(void);
 /* Arranca el watchdog externo (FS26). 0 si quedó activo, <0 si no hay. */
 int hal_wdt_start(void);
 /* Llamar desde el lazo de control cada ~20 ms; el HAL respeta la ventana. */

@@ -19,6 +19,9 @@
 		/* INT de la BNO080, activo bajo, PTA21 = gpioa_h 5 (EIRQ3). El pull-up
 		 * va aquí: gpio_pin_configure() borra el de pinctrl. */
 		imu-int-gpios = <&gpioa_h 5 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+		/* NRST de la BNO080 (opcional): si se cablea a un GPIO libre, descomentar con
+		 * ese pin; el firmware la reinicia sola si deja de mandar datos > 2 s.
+		 * imu-rst-gpios = <&gpioX_Y N GPIO_ACTIVE_LOW>; */
 		/* Paro físico: botón NC entre 3.3 V y PTB21, PTB21 = gpiob_h 5 (EIRQ8).
 		 * Activo bajo: botón presionado o cable abierto -> pull-down -> paro. */
 		estop-gpios = <&gpiob_h 5 (GPIO_ACTIVE_LOW | GPIO_PULL_DOWN)>;

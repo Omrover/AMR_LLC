@@ -105,12 +105,26 @@ static void imu_thread(void *a, void *b, void *c)
 	ARG_UNUSED(b);
 	ARG_UNUSED(c);
 	uint32_t errors = 0;
+	uint32_t last_data = k_uptime_get_32();
+	uint32_t last_rst = last_data;
 
 	while (true) {
 		hal_imu_wait(5);
 		uint32_t now = k_uptime_get_32();
 		int upd = llc_imu_service(&imu, now, 8);
 
+		/* Sin datos > 2 s (no contesta, o contesta pero se colgó): reset por NRST si
+		 * está cableado, a lo más cada 5 s. El yaw se re-referencia solo al volver. */
+		if (upd > 0) {
+			last_data = now;
+		} else if ((uint32_t)(now - last_data) > 2000U &&
+			   (uint32_t)(now - last_rst) > 5000U) {
+			last_rst = now;
+			if (hal_imu_hw_reset() == 0) {
+				LOG_WRN("BNO080 sin datos %u ms: reset por NRST",
+					(unsigned)(now - last_data));
+			}
+		}
 		if (upd > 0) {
 			k_mutex_lock(&core_lock, K_FOREVER);
 			llc_imu_sample(&llc, &imu.bno.data, (uint32_t)upd, now);
