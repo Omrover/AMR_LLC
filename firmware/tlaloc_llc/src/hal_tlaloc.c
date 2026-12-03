@@ -244,6 +244,24 @@ uint8_t hal_imu_addr(void)
 	return imu_addr;
 }
 
+int hal_imu_reg_write(uint8_t addr, uint8_t reg, uint8_t val)
+{
+	return i2c_reg_write_byte(imu_bus, addr, reg, val);
+}
+
+int hal_imu_reg_read(uint8_t addr, uint8_t reg, uint8_t *buf, size_t n)
+{
+	/* Escritura del registro y lectura por separado (STOP en medio), como el
+	 * transporte de la BNO080: con i2c_burst_read (repeated start) el LPI2C0 quedaba
+	 * trabado tras la primera lectura y ya nadie contestaba en el bus (3 dic 2026). */
+	int rc = i2c_write(imu_bus, &reg, 1, addr);
+
+	if (rc != 0) {
+		return rc;
+	}
+	return i2c_read(imu_bus, buf, (uint32_t)n, addr);
+}
+
 #if DT_NODE_HAS_PROP(USER_NODE, imu_rst_gpios)
 static const struct gpio_dt_spec imu_rst = GPIO_DT_SPEC_GET(USER_NODE, imu_rst_gpios);
 static bool imu_rst_ok;

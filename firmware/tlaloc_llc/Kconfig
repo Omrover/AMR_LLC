@@ -146,7 +146,21 @@ config TLALOC_BNO080_ADDR
 	  0x4A con SA0/DI a GND, 0x4B con SA0 a VCC.
 
 config TLALOC_IMU_Z_DOWN
-	bool "La BNO080 está montada con su eje z hacia abajo"
+	bool "La IMU está montada con su eje z hacia abajo"
+
+config TLALOC_IMU_MPU6050
+	bool "IMU: MPU-6050 (solo giroscopio) en vez de la BNO080"
+	help
+	  Lee la MPU-6050 (o MPU-6500/9250) a 100 Hz y entrega su giro z al EKF, sin
+	  orientación absoluta. El sesgo del giro se mide con el robot quieto los
+	  primeros 2 s (se repite si se mueve). Respaldo de la BNO080 (3 dic 2026).
+
+config TLALOC_MPU6050_ADDR
+	hex "Dirección I2C de la MPU-6050"
+	default 0x68
+	depends on TLALOC_IMU_MPU6050
+	help
+	  0x68 con AD0 a GND, 0x69 con AD0 a VCC.
 
 endmenu
 

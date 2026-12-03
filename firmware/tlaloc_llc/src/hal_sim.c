@@ -217,6 +217,23 @@ int hal_imu_hw_reset(void)
 	return -ENOTSUP;
 }
 
+int hal_imu_reg_write(uint8_t addr, uint8_t reg, uint8_t val)
+{
+	ARG_UNUSED(addr);
+	ARG_UNUSED(reg);
+	ARG_UNUSED(val);
+	return -ENOTSUP;
+}
+
+int hal_imu_reg_read(uint8_t addr, uint8_t reg, uint8_t *buf, size_t n)
+{
+	ARG_UNUSED(addr);
+	ARG_UNUSED(reg);
+	ARG_UNUSED(buf);
+	ARG_UNUSED(n);
+	return -ENOTSUP;
+}
+
 /* --------------------------------------------------------- servo y ACS712 */
 
 static bool grip_blocked(float d)

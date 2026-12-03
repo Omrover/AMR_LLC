@@ -99,6 +99,78 @@ static void control_thread(void *a, void *b, void *c)
 K_THREAD_DEFINE(control_tid, 3072, control_thread, NULL, NULL, NULL, K_PRIO_PREEMPT(2), 0,
 		K_TICKS_FOREVER);
 
+#if defined(CONFIG_TLALOC_IMU_MPU6050)
+#include "mpu6050.h"
+
+static int mpu_wr(void *ctx, uint8_t reg, uint8_t val)
+{
+	ARG_UNUSED(ctx);
+	return hal_imu_reg_write(CONFIG_TLALOC_MPU6050_ADDR, reg, val);
+}
+
+static int mpu_rd(void *ctx, uint8_t reg, uint8_t *buf, size_t n)
+{
+	ARG_UNUSED(ctx);
+	return hal_imu_reg_read(CONFIG_TLALOC_MPU6050_ADDR, reg, buf, n);
+}
+
+/* MPU-6050 a 100 Hz: solo giro y aceleración (el EKF usa el giro z). */
+static void imu_thread(void *a, void *b, void *c)
+{
+	ARG_UNUSED(a);
+	ARG_UNUSED(b);
+	ARG_UNUSED(c);
+	static mpu6050_t m;
+	const mpu_transport_t t = {NULL, mpu_wr, mpu_rd};
+	bno08x_data_t d;
+	uint32_t errors = 0;
+	bool told = false;
+	int64_t next = k_uptime_get();
+
+	mpu6050_init(&m, &t);
+	while (true) {
+		next += 10;
+		int64_t wait = next - k_uptime_get();
+
+		if (wait > 0) {
+			k_msleep((int32_t)wait);
+		} else {
+			next = k_uptime_get();
+		}
+		if (!m.ready) {
+			if (mpu6050_configure(&m) != 0) {
+				if ((errors++ % 20U) == 0U) {
+					char list[96];
+					int n = hal_imu_scan(list, sizeof(list));
+
+					LOG_WRN("MPU-6050 sin respuesta en 0x%02x; en el bus: %s",
+						CONFIG_TLALOC_MPU6050_ADDR, n > 0 ? list : "nadie");
+				}
+				k_msleep(90);
+				continue;
+			}
+			LOG_INF("MPU-6050 lista (WHO_AM_I 0x%02x)%s", m.who,
+				m.biased ? "" : ": midiendo el sesgo del giro, robot quieto 2 s");
+		}
+		int rc = mpu6050_read(&m, &d);
+
+		if (rc <= 0) {
+			errors += rc < 0 ? 1U : 0U;
+			continue;
+		}
+		if (!told) {
+			told = true;
+			LOG_INF("MPU-6050: sesgo del giro z %d mdeg/s (%u repeticiones)",
+				(int)(m.bias[2] * 57295.78f), (unsigned)m.cal_retries);
+		}
+		uint32_t now = k_uptime_get_32();
+
+		k_mutex_lock(&core_lock, K_FOREVER);
+		llc_imu_sample(&llc, &d, d.updated, now);
+		k_mutex_unlock(&core_lock);
+	}
+}
+#else
 static void imu_thread(void *a, void *b, void *c)
 {
 	ARG_UNUSED(a);
@@ -153,6 +225,7 @@ static void imu_thread(void *a, void *b, void *c)
 		}
 	}
 }
+#endif
 
 K_THREAD_DEFINE(imu_tid, 2048, imu_thread, NULL, NULL, NULL, K_PRIO_PREEMPT(3), 0,
 		K_TICKS_FOREVER);

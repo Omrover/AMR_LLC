@@ -24,6 +24,7 @@ target_sources(app PRIVATE
   src/app_config.c
   src/llc.c
   src/gripper.c
+  src/mpu6050.c
   ${LIB}/amr_contract/amr_contract.c
   ${LIB}/amr_drive/amr_drive.c
   ${LIB}/roboclaw/roboclaw.c

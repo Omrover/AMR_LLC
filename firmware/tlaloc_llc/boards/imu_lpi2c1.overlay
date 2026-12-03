@@ -1,0 +1,30 @@
+/*
+ * IMU en LPI2C1: PTC6 = SDA, PTC7 = SCL (bus del acelerómetro FXLS8964 de la FRDM-A,
+ * dirección 0x18, con pull-ups de 10 k en la tarjeta). Usar si PTD13/PTD14 (LPI2C0)
+ * quedaron dañados:
+ *   west build ... -- -DEXTRA_DTC_OVERLAY_FILE=boards/imu_lpi2c1.overlay
+ */
+/ {
+	aliases {
+		imu-i2c = &lpi2c1;
+	};
+};
+
+&pinctrl {
+	lpi2c1_default: lpi2c1_default {
+		group1 {
+			pinmux = <(PTC6_LPI2C1_SDA_I | PTC6_LPI2C1_SDA_O)>,
+				 <(PTC7_LPI2C1_SCL_I | PTC7_LPI2C1_SCL_O)>;
+			input-enable;
+			output-enable;
+			bias-pull-up;
+		};
+	};
+};
+
+&lpi2c1 {
+	pinctrl-0 = <&lpi2c1_default>;
+	pinctrl-names = "default";
+	clock-frequency = <100000>;
+	status = "okay";
+};
