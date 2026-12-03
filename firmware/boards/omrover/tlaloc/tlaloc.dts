@@ -91,6 +91,11 @@
 	status = "okay";
 };
 
+/* PTD29 (gpiod_h 13): NRST de la BNO080 (imu-rst-gpios en el overlay de la app) */
+&gpiod_h {
+	status = "okay";
+};
+
 &eirq0 {
 	pinctrl-0 = <&eirq0_default>;
 	pinctrl-names = "default";

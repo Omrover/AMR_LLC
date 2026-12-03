@@ -255,9 +255,13 @@ int hal_imu_hw_reset(void)
 	if (!imu_rst_ok) {
 		return -ENODEV;
 	}
-	(void)gpio_pin_set_dt(&imu_rst, 1);     /* activo = NRST en bajo */
+	/* Salida solo durante el pulso (activo = NRST en bajo); en reposo, entrada con
+	 * pull-up: la BNO tiene su propio regulador y no se le inyecta 3.3 V por NRST. */
+	if (gpio_pin_configure_dt(&imu_rst, GPIO_OUTPUT_ACTIVE) != 0) {
+		return -EIO;
+	}
 	k_msleep(10);
-	(void)gpio_pin_set_dt(&imu_rst, 0);
+	(void)gpio_pin_configure_dt(&imu_rst, GPIO_INPUT | GPIO_PULL_UP);
 	imu_addr = CONFIG_TLALOC_BNO080_ADDR;  /* SA0 se vuelve a leer al arrancar */
 	return 0;
 #else
@@ -613,7 +617,7 @@ int hal_init(void)
 	}
 #if DT_NODE_HAS_PROP(USER_NODE, imu_rst_gpios)
 	imu_rst_ok = gpio_is_ready_dt(&imu_rst) &&
-		     gpio_pin_configure_dt(&imu_rst, GPIO_OUTPUT_INACTIVE) == 0;
+		     gpio_pin_configure_dt(&imu_rst, GPIO_INPUT | GPIO_PULL_UP) == 0;
 	if (!imu_rst_ok) {
 		LOG_WRN("NRST de la BNO080 declarado pero no configurable");
 	}
