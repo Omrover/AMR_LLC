@@ -264,6 +264,15 @@ static void slow_step(llc_t *l, uint32_t now_ms)
 static void fuse(llc_t *l, uint32_t now_ms, float dt)
 {
 	bool imu_fresh = l->imu_valid && (uint32_t)(now_ms - l->imu_ms) <= l->cfg.imu_timeout_ms;
+
+	/* La IMU volvió tras un hueco (falla, reinicio de la BNO080): su yaw ya no tiene la
+	 * misma referencia; el primer yaw nuevo fija otra sin mover el del filtro. */
+	if (!imu_fresh) {
+		l->imu_gap = l->imu_gap || l->imu_valid;
+	} else if (l->imu_gap) {
+		amr_ekf_rereference_imu_yaw(&l->ekf);
+		l->imu_gap = false;
+	}
 	float s = l->cfg.imu_z_sign;
 
 	amr_ekf_predict(&l->ekf, dt);
