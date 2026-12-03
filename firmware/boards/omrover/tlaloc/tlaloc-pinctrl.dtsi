@@ -65,13 +65,17 @@
 		};
 	};
 
-	/* BNO080 por I2C: LPI2C0 SDA PTD13, SCL PTD14 */
+	/* BNO080 por I2C: LPI2C0 SDA PTD13, SCL PTD14. El bus necesita pull-ups
+	 * externos de 4.7k (o 2.2k) a 3.3 V en SDA y SCL; los internos (decenas de
+	 * kOhm) solo son respaldo: sin los externos la IMU se cae con el ruido de
+	 * los motores (2 dic 2026). */
 	lpi2c0_default: lpi2c0_default {
 		group1 {
 			pinmux = <(PTD13_LPI2C0_SDA_I | PTD13_LPI2C0_SDA_O)>,
 				 <(PTD14_LPI2C0_SCL_I | PTD14_LPI2C0_SCL_O)>;
 			input-enable;
 			output-enable;
+			bias-pull-up;
 		};
 	};
 
