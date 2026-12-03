@@ -28,6 +28,7 @@ run amr_drive "$LIB/amr_drive/amr_drive.c" "$LIB/roboclaw/roboclaw.c" "$LIB/robo
 run gim6010 "$LIB/gim6010/gim6010.c" "$LIB/gim6010/gim6010_sim.c" "$LIB/gim6010/gim_arm.c" \
     "$LIB/gim6010/tests/host_test.c"
 run bno08x "$LIB/bno08x/bno08x.c" "$LIB/bno08x/bno08x_sim.c" "$LIB/bno08x/tests/host_test.c"
+run mpu6050 "$APP/src/mpu6050.c" "$APP/tests/mpu_test.c"
 # Núcleo del firmware de Tlaloc en lazo cerrado con RoboClaw y BNO080 simuladas.
 run tlaloc_llc "$APP/src/llc.c" "$APP/src/gripper.c" "$LIB/amr_contract/amr_contract.c" \
     "$LIB/gim6010/gim6010.c" "$LIB/gim6010/gim6010_sim.c" "$LIB/gim6010/gim_arm.c" \

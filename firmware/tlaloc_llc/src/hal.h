@@ -44,6 +44,9 @@ uint8_t hal_imu_addr(void);
 /* Pulso de 10 ms en el NRST de la BNO080 (imu-rst-gpios del overlay). 0 si lo dio,
  * -ENOTSUP si el pin no está cableado/declarado. */
 int hal_imu_hw_reset(void);
+/* Registros por I2C en el bus de la IMU (para la MPU-6050): 0 o <0. */
+int hal_imu_reg_write(uint8_t addr, uint8_t reg, uint8_t val);
+int hal_imu_reg_read(uint8_t addr, uint8_t reg, uint8_t *buf, size_t n);
 /* Arranca el watchdog externo (FS26). 0 si quedó activo, <0 si no hay. */
 int hal_wdt_start(void);
 /* Llamar desde el lazo de control cada ~20 ms; el HAL respeta la ventana. */
