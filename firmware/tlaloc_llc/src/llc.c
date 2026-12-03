@@ -497,7 +497,7 @@ void llc_imu_init(llc_imu_t *imu, const bno_transport_t *t)
 	bno_init(&imu->bno, t);
 	imu->grv_interval_us = 10000;   /* 100 Hz, igual que llc/imu */
 	imu->gyro_interval_us = 10000;
-	imu->accel_interval_us = 20000;
+	imu->accel_interval_us = 50000;  /* 20 Hz: solo telemetría (el EKF no lo usa); bus a 100 kHz */
 }
 
 static int imu_configure(llc_imu_t *imu)

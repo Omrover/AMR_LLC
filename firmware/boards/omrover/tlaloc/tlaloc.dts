@@ -120,7 +120,10 @@
 &lpi2c0 {
 	pinctrl-0 = <&lpi2c0_default>;
 	pinctrl-names = "default";
-	clock-frequency = <I2C_BITRATE_FAST>;
+	/* 100 kHz: con pull-ups débiles (sin los 4.7k externos) los flancos de
+	 * subida no alcanzan los 300 ns de 400 kHz; a 100 kHz el margen es 1 us.
+	 * GRV y giroscopio a 100 Hz + acelerómetro a 20 Hz caben (~60 % del bus). */
+	clock-frequency = <I2C_BITRATE_STANDARD>;
 	status = "okay";
 };
 
