@@ -121,6 +121,7 @@ typedef struct {
 	/* IMU (copia del último dato, la pone llc_imu_sample) */
 	bno08x_data_t imu;
 	bool imu_valid;
+	bool imu_gap;          /* la IMU dejó de llegar: re-referenciar su yaw al volver */
 	bool imu_new_quat;
 	bool imu_new_gyro;
 	uint32_t imu_ms;
